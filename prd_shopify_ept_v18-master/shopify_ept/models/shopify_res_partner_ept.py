@@ -644,8 +644,14 @@ class ShopifyResPartnerEpt(models.Model):
         
         if nit_id_type:
             partner_vals['l10n_latam_identification_type_id'] = nit_id_type
-        if nit_doc_type:
-            partner_vals['document_type_id'] = nit_doc_type
+
+        # Validar existencia del tipo de documento
+        doc_type = self.env['res.partner.document.type'].search([('id', '=', nit_doc_type)], limit=1)
+        if doc_type:
+            partner_vals["document_type_id"] = doc_type.id
+        else:
+            _logger.warning(f"Tipo de documento con ID {nit_doc_type} no existe. Se omite para evitar errores.")
+
         if no_responsable_iva_id:
             partner_vals['property_account_position_id'] = no_responsable_iva_id
         
