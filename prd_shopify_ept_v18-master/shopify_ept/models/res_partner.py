@@ -196,8 +196,8 @@ class ResPartner(models.Model):
             exists_tag = res_partner_category_obj.sudo().create({'name': tag})
         return exists_tag.id
         
-    def force_document_type_nit(self):
-        for partner in self:
-            if partner.document_type_id.id != 6:
-                partner.document_type_id = 6
-                _logger.info(f"[FORCE NIT] document_type_id forzado a 6 para {partner.name} (ID {partner.id})")
+#    def force_document_type_nit(self):
+#        for partner in self:
+#            if partner.document_type_id.id != 6:
+#                partner.document_type_id = 6
+#                _logger.info(f"[FORCE NIT] document_type_id forzado a 6 para {partner.name} (ID {partner.id})")
