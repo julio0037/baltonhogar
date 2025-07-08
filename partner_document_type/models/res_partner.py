@@ -7,3 +7,7 @@ class ResPartner(models.Model):
         ('natural', 'Natural Person'),
         ('juridical', 'Juridical Person')
     ], string='Tipo de Persona')
+    document_type_id = fields.Many2one(
+        'res.partner.document.type',
+        string='Tipo de Documento',
+    )
