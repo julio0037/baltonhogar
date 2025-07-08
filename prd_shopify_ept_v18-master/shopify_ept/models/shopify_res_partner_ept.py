@@ -362,7 +362,7 @@ class ShopifyResPartnerEpt(models.Model):
                 if doc_type.exists():
                     partner_vals["document_type_id"] = doc_type.id
                 else:
-            _logger.warning(f"El tipo de documento con ID {nit_doc_type} no existe en la tabla 'res.partner.document.type'. Se omite para evitar error.")
+                    _logger.warning(f"El tipo de documento con ID {nit_doc_type} no existe en la tabla 'res.partner.document.type'. Se omite para evitar error.")
 
             if no_responsable_iva_id:
                 partner_vals["property_account_position_id"] = no_responsable_iva_id
