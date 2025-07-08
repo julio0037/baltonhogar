@@ -80,8 +80,8 @@ class ResPartner(models.Model):
 
     @api.model
     def create(self, vals):
-        vals.setdefault('person_type', '2')
-        vals.setdefault('document_type_id', self._get_cc_doc_type_id())
+        #vals.setdefault('person_type', '2')
+        #vals.setdefault('document_type_id', self._get_cc_doc_type_id())
         rec = super(ResPartner, self).create(vals)
         # Propagar VAT
         if rec.vat:
@@ -89,8 +89,8 @@ class ResPartner(models.Model):
         return rec
 
     def write(self, vals):
-        vals['person_type'] = '2'
-        vals['document_type_id'] = self._get_cc_doc_type_id()
+        #vals['person_type'] = '2'
+        #vals['document_type_id'] = self._get_cc_doc_type_id()
         res = super(ResPartner, self).write(vals)
         if 'ciiu' in vals or 'vat' in vals:
             for partner in self:
