@@ -358,7 +358,12 @@ class ShopifyResPartnerEpt(models.Model):
             if nit_id_type:
                 partner_vals["l10n_latam_identification_type_id"] = nit_id_type
             if nit_doc_type:
-                partner_vals["document_type_id"] = nit_doc_type
+                doc_type = self.env['res.partner.document.type'].browse(nit_doc_type)
+                if doc_type.exists():
+                    partner_vals["document_type_id"] = doc_type.id
+                else:
+            _logger.warning(f"El tipo de documento con ID {nit_doc_type} no existe en la tabla 'res.partner.document.type'. Se omite para evitar error.")
+
             if no_responsable_iva_id:
                 partner_vals["property_account_position_id"] = no_responsable_iva_id
 
@@ -633,10 +638,7 @@ class ShopifyResPartnerEpt(models.Model):
             partner_vals["firstname"] = first_name
         if last_name:
             partner_vals["lastname"] = last_name
-        
-        # othernames y lastname2 se dejan vacíos para las direcciones
-        # ya que Shopify solo envía first_name y last_name para las direcciones
-        
+
         # Establecer valores por defecto para los tipos de identificación
         nit_id_type = self._get_nit_identification_type_id()
         nit_doc_type = self._get_nit_document_type_id()
@@ -659,6 +661,13 @@ class ShopifyResPartnerEpt(models.Model):
         # para poder validar duplicados primero
         
         return partner_obj.remove_special_chars_from_partner_vals(partner_vals)
+
+    def _get_nit_document_type_id(self):
+        doc = self.env['res.partner.document.type'].search([('code', '=', 'NIT')], limit=1)
+        if doc:
+            return doc.id
+        _logger.warning("⚠️ No se encontró el tipo de documento con código 'NIT'")
+        return False
 
     def search_shopify_partner(self, shopify_customer_id, shopify_instance_id):
         """
@@ -702,7 +711,12 @@ class ShopifyResPartnerEpt(models.Model):
             if nit_id_type:
                 company_vals['l10n_latam_identification_type_id'] = nit_id_type
             if nit_doc_type:
-                company_vals['document_type_id'] = nit_doc_type
+                doc_type = self.env['res.partner.document.type'].browse(nit_doc_type)
+                if doc_type.exists():
+                    partner_vals["document_type_id"] = doc_type.id
+                else:
+                    _logger.warning(f"El tipo de documento con ID {nit_doc_type} no existe en la tabla 'res.partner.document.type'. Se omite para evitar error.")
+
             if no_responsable_iva_id:
                 company_vals['property_account_position_id'] = no_responsable_iva_id
             
