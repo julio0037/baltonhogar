@@ -47,4 +47,4 @@ from . import partner_shopify_auto
 from . import product_shopify_auto
 from . import order_queue_hook
 from . import product_description_cleaner
-from . import res_partner_autocomplete
+#from . import res_partner_autocomplete
