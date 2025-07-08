@@ -14,3 +14,4 @@ class ResPartner(models.Model):
     lastname = fields.Char(string="Last Name")
     othernames = fields.Char()
     lastname2 = fields.Char()
+    identification_document = fields.Char("ID Document")
