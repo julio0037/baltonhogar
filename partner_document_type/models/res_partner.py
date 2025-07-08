@@ -12,3 +12,5 @@ class ResPartner(models.Model):
         string='Tipo de Documento')
     firstname = fields.Char(string="First Name")
     lastname = fields.Char(string="Last Name")
+    othernames = fields.Char()
+    lastname2 = fields.Char()
