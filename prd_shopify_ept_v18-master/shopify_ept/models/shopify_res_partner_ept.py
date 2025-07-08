@@ -278,50 +278,36 @@ class ShopifyResPartnerEpt(models.Model):
 
     def shopify_create_contact_partner(self, vals, instance, queue_line):
         """
-        Create or update a contact from Shopify JSON.
-        USANDO EL CAMPO SHOPIFY CUSTOMER NAME Y LOS 4 CAMPOS DE ODOO
+        Crear o actualizar un contacto desde el JSON de Shopify.
+        Usa 'shopify_customer_name' como prioridad para el nombre completo.
+        Divide ese nombre en los 4 campos de Odoo: firstname, othernames, lastname, lastname2.
+        Asegura siempre tener un 'name' válido (evita constraint violation).
         """
         partner_obj = self.env["res.partner"]
         common_log_line_obj = self.env["common.log.lines.ept"]
-        
+
         try:
-            # Extraer datos del JSON
             shopify_customer_id = vals.get("id", False)
             first_name = vals.get("first_name", "")
             last_name = vals.get("last_name", "")
             email = vals.get("email", "")
-            
-            # PRIORIDAD 1: Intentar obtener desde Shopify Customer Name del queue_line
+
             shopify_customer_name = self._get_shopify_customer_name_from_queue(queue_line)
-            
-            # PRIORIDAD 2: Buscar en el JSON de vals
             if not shopify_customer_name:
-                if vals.get("customer_name"):
-                    shopify_customer_name = vals.get("customer_name")
-                elif vals.get("name"):
-                    shopify_customer_name = vals.get("name")
-                elif vals.get("display_name"):
-                    shopify_customer_name = vals.get("display_name")
-            
-            # Determinar nombre final y campos individuales
+                shopify_customer_name = vals.get("customer_name") or vals.get("name") or vals.get("display_name")
+
             if shopify_customer_name and shopify_customer_name.strip():
                 name = shopify_customer_name.strip()
                 firstname, othernames, lastname, lastname2 = self._parse_odoo_name_fields(name)
-                _logger.info(f"Usando Shopify Customer Name: '{name}'")
             else:
-                # Fallback: usar first_name y last_name
                 name = f"{first_name} {last_name}".strip() or email
                 firstname = first_name
                 othernames = ""
                 lastname = last_name
                 lastname2 = ""
-                _logger.info(f"Usando fallback first_name/last_name: '{name}'")
-            
-            _logger.info(f"Procesando cliente Shopify ID: {shopify_customer_id}, Email: {email}, Nombre final: '{name}'")
-            
-            # Validar datos mínimos
+
             if not (name or email):
-                message = "Missing name/email in Shopify customer JSON"
+                message = "Faltan nombre y correo en el JSON del cliente de Shopify."
                 _logger.warning(message)
                 common_log_line_obj.create_common_log_line_ept(
                     shopify_instance_id=instance.id,
@@ -331,7 +317,7 @@ class ShopifyResPartnerEpt(models.Model):
                     shopify_customer_data_queue_line_id=queue_line.id if queue_line else False
                 )
                 return False
-            
+
             # Categorías
             valid_category_ids = []
             for tag in vals.get("tags", "").split(","):
@@ -339,67 +325,51 @@ class ShopifyResPartnerEpt(models.Model):
                     category = self.env["res.partner.category"].search([("name", "=", tag.strip())], limit=1)
                     if category:
                         valid_category_ids.append(category.id)
-            
-            # Obtener documento de identificación
+
+            # Documento de identificación
             identification_document = None
             if vals.get('default_address') and vals['default_address'].get('company'):
                 identification_document = str(vals['default_address']['company']).strip()
-            elif vals.get('addresses') and vals['addresses'] and vals['addresses'][0].get('company'):
+            elif vals.get('addresses') and vals['addresses'][0].get('company'):
                 identification_document = str(vals['addresses'][0]['company']).strip()
             elif vals.get('company'):
-                identification_document = str(vals.get('company')).strip()
-            
-            _logger.info(f"Documento encontrado: {identification_document}")
-            
-            # Buscar el mejor partner coincidente
+                identification_document = str(vals['company']).strip()
+
+            # Buscar partner existente
             partner = self._find_best_partner_match(name, email, identification_document)
-            
-            if partner:
-                _logger.info(f"Partner encontrado: {partner.name} (ID: {partner.id}, Activo: {partner.active})")
-                if not partner.active:
-                    partner.active = True
-                    _logger.info(f"Partner reactivado: {partner.name}")
-            
-            # Preparar valores de actualización/creación
+            if partner and not partner.active:
+                partner.active = True
+
+            # IDs para tipo de documento, posición fiscal, etc.
             nit_id_type = self._get_nit_identification_type_id()
             nit_doc_type = self._get_nit_document_type_id()
             no_responsable_iva_id = self._get_no_responsable_iva_fiscal_position_id()
-            
+
+            # Valores comunes para creación o actualización
             partner_vals = {
                 "is_shopify_customer": True,
                 "category_id": [(6, 0, valid_category_ids)],
+                "firstname": firstname,
+                "othernames": othernames,
+                "lastname": lastname,
+                "lastname2": lastname2,
             }
-            
-            # IMPORTANTE: Establecer los 4 campos de nombre de Odoo
-            # NO establecer 'name' directamente, deja que Odoo lo compute
-            if firstname:
-                partner_vals["firstname"] = firstname
-            if othernames:
-                partner_vals["othernames"] = othernames
-            if lastname:
-                partner_vals["lastname"] = lastname
-            if lastname2:
-                partner_vals["lastname2"] = lastname2
-            
-            # Solo establecer los tipos de identificación si se encontraron
+
             if nit_id_type:
                 partner_vals["l10n_latam_identification_type_id"] = nit_id_type
             if nit_doc_type:
                 partner_vals["document_type_id"] = nit_doc_type
             if no_responsable_iva_id:
                 partner_vals["property_account_position_id"] = no_responsable_iva_id
-            
-            # Verificar si ya existe un vínculo con Shopify
+
             existing_shopify = self.search([
                 ('shopify_customer_id', '=', shopify_customer_id),
                 ('shopify_instance_id', '=', instance.id)
             ], limit=1)
-            
+
+            # Si el partner ya existe, actualizar
             if partner:
-                # Actualizar partner existente
                 update_vals = {}
-                
-                # Solo actualizar nombres si están vacíos
                 if firstname and not partner.firstname:
                     update_vals["firstname"] = firstname
                 if othernames and not partner.othernames:
@@ -408,35 +378,25 @@ class ShopifyResPartnerEpt(models.Model):
                     update_vals["lastname"] = lastname
                 if lastname2 and not partner.lastname2:
                     update_vals["lastname2"] = lastname2
-                
                 if email and not partner.email:
                     update_vals["email"] = email
-                
-                # Actualizar documento si no tiene uno
-                if identification_document and not partner.identification_document and not partner.vat:
+
+                if identification_document and not partner.vat:
                     duplicate = self._find_partner_with_document(identification_document)
                     if not duplicate or duplicate.id == partner.id:
-                        update_vals.update({
-                            "identification_document": identification_document,
-                            "vat": identification_document
-                        })
-                    else:
-                        _logger.warning(f"No se puede asignar documento {identification_document} porque ya existe en {duplicate.name}")
-                
-                # Agregar otros campos de partner_vals
+                        update_vals["identification_document"] = identification_document
+                        update_vals["vat"] = identification_document
+
                 update_vals.update(partner_vals)
-                
                 if update_vals:
                     partner.write(update_vals)
-                
-                # Establecer document_type_id después de la escritura
+
                 if nit_doc_type and partner.document_type_id != nit_doc_type:
                     try:
                         partner.with_context(skip_validation=True).write({'document_type_id': nit_doc_type})
                     except:
                         self._set_document_type_id_sql(partner.id, nit_doc_type)
-                
-                # Crear o actualizar vínculo con Shopify
+
                 if existing_shopify:
                     if existing_shopify.partner_id.id != partner.id:
                         existing_shopify.partner_id = partner
@@ -446,7 +406,7 @@ class ShopifyResPartnerEpt(models.Model):
                         "shopify_instance_id": instance.id,
                         "partner_id": partner.id,
                     })
-                    
+
             else:
                 # Crear nuevo partner
                 partner_vals.update({
@@ -454,64 +414,59 @@ class ShopifyResPartnerEpt(models.Model):
                     "type": "contact",
                     "phone": vals.get("phone"),
                 })
-                
-                # Solo agregar documento si no existe duplicado
+
                 if identification_document:
                     duplicate = self._find_partner_with_document(identification_document)
                     if duplicate:
-                        _logger.warning(f"No se puede crear partner con documento {identification_document} porque ya existe en {duplicate.name}")
-                        # Usar el partner existente
                         partner = duplicate
                         if not partner.active:
                             partner.active = True
-                        # Actualizar con los nuevos datos
                         partner.write(partner_vals)
                     else:
                         partner_vals.update({
                             "identification_document": identification_document,
                             "vat": identification_document
                         })
-                
+
                 if not partner:
                     try:
+                        if not partner_vals.get('name'):
+                            name = f"{firstname} {othernames} {lastname} {lastname2}".strip() or email or "Shopify Customer"
+                            partner_vals['name'] = name
+
                         partner = partner_obj.with_context(mail_create_nosubscribe=True).create(partner_vals)
-                        _logger.info(f"Partner creado: {partner.name} (ID: {partner.id})")
-                        
-                        # Establecer document_type_id después de la creación
+
                         if nit_doc_type and partner.document_type_id != nit_doc_type:
                             try:
                                 partner.with_context(skip_validation=True).write({'document_type_id': nit_doc_type})
                             except:
                                 self._set_document_type_id_sql(partner.id, nit_doc_type)
+
                     except ValidationError as e:
                         if ('identification_document' in str(e) or 'vat' in str(e)) and identification_document:
-                            # Reintentar sin documento
-                            _logger.warning(f"Error de validación con documento, creando sin él: {str(e)}")
-                            partner_vals.pop('identification_document', None)
-                            partner_vals.pop('vat', None)
+                            _logger.warning(f"Error con documento, reintentando sin él: {str(e)}")
+                            partner_vals.pop("identification_document", None)
+                            partner_vals.pop("vat", None)
+                            if not partner_vals.get('name'):
+                                partner_vals['name'] = f"{firstname} {othernames} {lastname} {lastname2}".strip() or email or "Shopify Customer"
                             partner = partner_obj.with_context(mail_create_nosubscribe=True).create(partner_vals)
-                            _logger.info(f"Partner creado sin documento: {partner.name}")
-                            
-                            # Registrar en log
-                            message = f"Partner creado sin documento {identification_document} debido a duplicado"
                             common_log_line_obj.create_common_log_line_ept(
                                 shopify_instance_id=instance.id,
                                 module="shopify_ept",
-                                message=message,
+                                message=f"Partner creado sin documento {identification_document} por duplicado.",
                                 model_name='res.partner',
                                 shopify_customer_data_queue_line_id=queue_line.id if queue_line else False
                             )
                         else:
                             raise
-                
-                # Crear vínculo con Shopify si no existe
+
                 if partner and not existing_shopify:
                     self.create({
                         "shopify_customer_id": shopify_customer_id,
                         "shopify_instance_id": instance.id,
                         "partner_id": partner.id,
                     })
-            
+
             # Actualizar CIUU si corresponde
             if partner and identification_document:
                 try:
@@ -522,10 +477,10 @@ class ShopifyResPartnerEpt(models.Model):
                     if ciiu.id not in partner.ciiu.ids:
                         partner.ciiu = [(4, ciiu.id)]
                 except Exception as e:
-                    _logger.error(f"Error al actualizar CIUU: {str(e)}")
-            
+                    _logger.error(f"Error al asignar CIUU: {str(e)}")
+
             return partner
-            
+
         except Exception as e:
             _logger.error(f"Error en shopify_create_contact_partner: {str(e)}", exc_info=True)
             common_log_line_obj.create_common_log_line_ept(
@@ -536,7 +491,7 @@ class ShopifyResPartnerEpt(models.Model):
                 shopify_customer_data_queue_line_id=queue_line.id if queue_line else False
             )
             return False
-    
+
     @api.model
     def shopify_create_or_update_address(self, instance, shopify_customer_data, parent_partner, partner_type="contact"):
         """
