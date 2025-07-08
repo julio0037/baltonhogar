@@ -9,5 +9,6 @@ class ResPartner(models.Model):
     ], string='Tipo de Persona')
     document_type_id = fields.Many2one(
         'res.partner.document.type',
-        string='Tipo de Documento',
-    )
+        string='Tipo de Documento')
+    firstname = fields.Char(string="First Name")
+    lastname = fields.Char(string="Last Name")
